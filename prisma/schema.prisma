@@ -1,0 +1,78 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ORGANIZER
+  ATTENDEE
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+  COMPLETED
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @db.VarChar(120)
+  email        String   @unique @db.VarChar(320)
+  passwordHash String   @db.VarChar(255)
+  role         UserRole @default(ATTENDEE)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  organizedEvents Event[]   @relation("OrganizerEvents")
+  bookings        Booking[] @relation("AttendeeBookings")
+
+  @@map("users")
+}
+
+model Event {
+  id          String      @id @default(uuid()) @db.Uuid
+  title       String      @db.VarChar(200)
+  description String?     @db.Text
+  location    String?     @db.VarChar(255)
+  capacity    Int         @db.Integer
+  startsAt    DateTime    @db.Timestamptz(3)
+  endsAt      DateTime    @db.Timestamptz(3)
+  timeZone    String      @db.VarChar(64)
+  status      EventStatus @default(DRAFT)
+  organizerId String      @db.Uuid
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
+
+  organizer User      @relation("OrganizerEvents", fields: [organizerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  bookings  Booking[] @relation("EventBookings")
+
+  @@index([organizerId, createdAt])
+  @@index([status, startsAt])
+  @@map("events")
+}
+
+model Booking {
+  id         String        @id @default(uuid()) @db.Uuid
+  eventId    String        @db.Uuid
+  attendeeId String        @db.Uuid
+  status     BookingStatus @default(CONFIRMED)
+  createdAt  DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime      @updatedAt @db.Timestamptz(3)
+
+  event    Event @relation("EventBookings", fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  attendee User  @relation("AttendeeBookings", fields: [attendeeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([attendeeId, createdAt])
+  @@index([eventId, status])
+  @@map("bookings")
+}
