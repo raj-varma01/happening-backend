@@ -9,6 +9,7 @@ import {
   publishEvent,
   updateEvent,
 } from "../controllers/event.controller.js";
+import { registerBooking } from "../controllers/booking.controller.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import { validate } from "../middleware/validate.js";
@@ -18,6 +19,7 @@ import {
   publicEventQuerySchema,
   updateEventSchema,
 } from "../validators/event.validator.js";
+import { bookingEventIdSchema } from "../validators/booking.validator.js";
 
 const eventRouter = Router();
 const organizerOnly = [authenticate, authorize("ORGANIZER")] as const;
@@ -46,6 +48,13 @@ eventRouter.post(
   ...organizerOnly,
   validate({ params: eventIdSchema }),
   publishEvent,
+);
+eventRouter.post(
+  "/:id/bookings",
+  authenticate,
+  authorize("ATTENDEE"),
+  validate({ params: bookingEventIdSchema }),
+  registerBooking,
 );
 eventRouter.post(
   "/:id/cancel",
