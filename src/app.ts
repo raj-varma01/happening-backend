@@ -1,8 +1,12 @@
-import express, { type ErrorRequestHandler } from "express";
+import express from "express";
+import errorHandler from "./middleware/errorHandler.js";
+import authRouter from "./routes/auth.routes.js";
 
 const app = express();
 
 app.use(express.json());
+
+app.use("/api/v1/auth", authRouter);
 
 app.get("/api/v1/health", (_request, response) => {
   response.status(200).json({ status: "ok" });
@@ -16,28 +20,6 @@ app.use((_request, response) => {
     },
   });
 });
-
-const errorHandler: ErrorRequestHandler = (
-  error,
-  _request,
-  response,
-  _next,
-) => {
-  if (response.headersSent) {
-    return;
-  }
-
-  console.error("Unhandled request error", {
-    message: error instanceof Error ? error.message : "Unknown error",
-  });
-
-  response.status(500).json({
-    error: {
-      code: "INTERNAL_SERVER_ERROR",
-      message: "An unexpected error occurred",
-    },
-  });
-};
 
 app.use(errorHandler);
 

@@ -4,7 +4,7 @@ These instructions apply to the Event Management App backend. Follow them for ev
 
 ## Architecture
 
-- Keep HTTP concerns in Express routes/controllers, business rules in services, persistence in Prisma repositories/data-access modules, and shared schemas/types in dedicated modules.
+- Keep HTTP concerns in Express routes/controllers, business rules in services, persistence in Prisma query modules under `src/queries/` using the `.queries.ts` filename convention, and shared schemas/types in dedicated modules.
 - Keep modules focused and dependencies flowing inward; do not put database or business logic in route handlers.
 - Preserve the distinction between `Organizer` and `Attendee` in domain types and authorization rules.
 - Inspect existing code and configuration before modifying them. Explain the implementation plan before substantial changes.
@@ -19,6 +19,8 @@ These instructions apply to the Event Management App backend. Follow them for ev
 ## Authentication and authorization
 
 - Authenticate requests before protected operations and authorize on the server for every resource and action.
+- Authentication must happen before authorization. Unauthenticated requests return HTTP 401; authorization failures return HTTP 403.
+- Role checks must use `req.user.role`, populated from the current PostgreSQL user record by authentication middleware.
 - Enforce ownership and role checks in the service layer as well as at the route boundary; never rely on hidden UI controls.
 - Use secure password hashing, never store plaintext passwords and protect authentication tokens against accidental exposure.
 - Never expose credentials, tokens, password hashes, internal stack traces, or unnecessary personal data in responses or logs.

@@ -1,13 +1,7 @@
-import "dotenv/config";
 import { PrismaNeon } from "@prisma/adapter-neon";
 import { PrismaClient } from "../generated/prisma/client.js";
+import { env } from "./env.js";
 
-const databaseUrl = process.env.DATABASE_URL;
-
-if (databaseUrl === undefined) {
-  throw new Error("DATABASE_URL is required to initialize Prisma");
-}
-
-const adapter = new PrismaNeon({ connectionString: databaseUrl });
+const adapter = new PrismaNeon({ connectionString: env.DATABASE_URL });
 
 export const prisma = new PrismaClient({ adapter });
