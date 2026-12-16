@@ -50,10 +50,8 @@ export const listPublic: RequestHandler = async (request, response, next) => {
     const query = publicEventQuerySchema.parse(request.query);
     const events = await listPublicEvents({
       ...query,
-      startsAtFrom:
-        query.startsAtFrom === undefined ? undefined : new Date(query.startsAtFrom),
-      startsAtTo:
-        query.startsAtTo === undefined ? undefined : new Date(query.startsAtTo),
+      startsAtFrom: query.startsAtFrom === undefined ? undefined : new Date(query.startsAtFrom),
+      startsAtTo: query.startsAtTo === undefined ? undefined : new Date(query.startsAtTo),
     });
     response.status(200).json({ data: { events } });
   } catch (error: unknown) {

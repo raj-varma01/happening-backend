@@ -71,26 +71,36 @@ describe("booking query selections and filters", () => {
     await listBookingsByAttendee(attendeeId);
     await findEventForBooking(eventId);
 
-    expect(mocks.bookingCreate).toHaveBeenCalledWith(expect.objectContaining({
-      data: { eventId, attendeeId, status: BookingStatus.CONFIRMED },
-      select: expect.objectContaining({ id: true, status: true, attendeeId: true }),
-    }));
-    expect(mocks.bookingFindUnique).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: bookingId },
-      select: expect.objectContaining({ id: true, eventId: true, status: true }),
-    }));
-    expect(mocks.bookingFindFirst).toHaveBeenCalledWith(expect.objectContaining({
-      where: { attendeeId, eventId, status: BookingStatus.CONFIRMED },
-      select: expect.any(Object),
-    }));
-    expect(mocks.bookingFindMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { attendeeId },
-      select: expect.any(Object),
-    }));
-    expect(mocks.eventFindUnique).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: eventId },
-      select: { id: true, capacity: true, startsAt: true, status: true },
-    }));
+    expect(mocks.bookingCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { eventId, attendeeId, status: BookingStatus.CONFIRMED },
+        select: expect.objectContaining({ id: true, status: true, attendeeId: true }),
+      }),
+    );
+    expect(mocks.bookingFindUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: bookingId },
+        select: expect.objectContaining({ id: true, eventId: true, status: true }),
+      }),
+    );
+    expect(mocks.bookingFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { attendeeId, eventId, status: BookingStatus.CONFIRMED },
+        select: expect.any(Object),
+      }),
+    );
+    expect(mocks.bookingFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { attendeeId },
+        select: expect.any(Object),
+      }),
+    );
+    expect(mocks.eventFindUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: eventId },
+        select: { id: true, capacity: true, startsAt: true, status: true },
+      }),
+    );
   });
 
   it("filters confirmed bookings when finding active records and counting", async () => {
@@ -109,9 +119,11 @@ describe("atomic cancellation", () => {
       where: { id: bookingId, attendeeId, status: BookingStatus.CONFIRMED },
       data: { status: BookingStatus.CANCELLED },
     });
-    expect(mocks.bookingFindUnique).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: bookingId },
-    }));
+    expect(mocks.bookingFindUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: bookingId },
+      }),
+    );
   });
 
   it("returns null when an already-cancelled or foreign booking cannot be updated", async () => {

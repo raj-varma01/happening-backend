@@ -85,10 +85,7 @@ const validEventId = (id: string): string => {
   return id;
 };
 
-const getOwnedEvent = async (
-  id: string,
-  user: AuthenticatedUser,
-): Promise<EventRecord> => {
+const getOwnedEvent = async (id: string, user: AuthenticatedUser): Promise<EventRecord> => {
   requireOrganizer(user);
   const event = await findEventById(validEventId(id));
   if (event === null) throw new AppError(404, "Event not found", "EVENT_NOT_FOUND");
@@ -118,10 +115,7 @@ export const createEvent = async (
   });
 };
 
-export const getEvent = async (
-  id: string,
-  user?: AuthenticatedUser,
-): Promise<EventRecord> => {
+export const getEvent = async (id: string, user?: AuthenticatedUser): Promise<EventRecord> => {
   const event = await findEventById(validEventId(id));
   if (event === null) throw new AppError(404, "Event not found", "EVENT_NOT_FOUND");
   if (event.status === EventStatus.PUBLISHED) return event;
@@ -129,16 +123,13 @@ export const getEvent = async (
   throw new AppError(404, "Event not found", "EVENT_NOT_FOUND");
 };
 
-export const listOrganizerEvents = async (
-  user: AuthenticatedUser,
-): Promise<EventRecord[]> => {
+export const listOrganizerEvents = async (user: AuthenticatedUser): Promise<EventRecord[]> => {
   requireOrganizer(user);
   return findEventsByOrganizer(user.id);
 };
 
-export const listPublicEvents = async (
-  filters: PublicEventFilters,
-): Promise<EventRecord[]> => findPublicEvents(filters);
+export const listPublicEvents = async (filters: PublicEventFilters): Promise<EventRecord[]> =>
+  findPublicEvents(filters);
 
 export const updateEvent = async (
   id: string,
@@ -146,16 +137,13 @@ export const updateEvent = async (
   user: AuthenticatedUser,
 ): Promise<EventRecord> => {
   const existing = await getOwnedEvent(id, user);
-  const startsAt = input.startsAt === undefined
-    ? existing.startsAt
-    : normalizeDate(input.startsAt, "startsAt");
-  const endsAt = input.endsAt === undefined
-    ? existing.endsAt
-    : normalizeDate(input.endsAt, "endsAt");
+  const startsAt =
+    input.startsAt === undefined ? existing.startsAt : normalizeDate(input.startsAt, "startsAt");
+  const endsAt =
+    input.endsAt === undefined ? existing.endsAt : normalizeDate(input.endsAt, "endsAt");
   const capacity = input.capacity ?? existing.capacity;
-  const timeZone = input.timeZone === undefined
-    ? existing.timeZone
-    : validateTimeZone(input.timeZone);
+  const timeZone =
+    input.timeZone === undefined ? existing.timeZone : validateTimeZone(input.timeZone);
   validateDatesAndCapacity(capacity, startsAt, endsAt, timeZone);
 
   return updateEventQuery(validEventId(id), {
@@ -169,10 +157,7 @@ export const updateEvent = async (
   });
 };
 
-export const publishEvent = async (
-  id: string,
-  user: AuthenticatedUser,
-): Promise<EventRecord> => {
+export const publishEvent = async (id: string, user: AuthenticatedUser): Promise<EventRecord> => {
   const event = await getOwnedEvent(id, user);
   if (event.status !== EventStatus.DRAFT) {
     throw new AppError(409, "Only draft events can be published", "EVENT_STATUS_CONFLICT");
@@ -181,19 +166,13 @@ export const publishEvent = async (
   return updateEventQuery(event.id, { status: EventStatus.PUBLISHED });
 };
 
-export const cancelEvent = async (
-  id: string,
-  user: AuthenticatedUser,
-): Promise<EventRecord> => {
+export const cancelEvent = async (id: string, user: AuthenticatedUser): Promise<EventRecord> => {
   const event = await getOwnedEvent(id, user);
   if (event.status === EventStatus.CANCELLED) return event;
   return updateEventQuery(event.id, { status: EventStatus.CANCELLED });
 };
 
-export const deleteEvent = async (
-  id: string,
-  user: AuthenticatedUser,
-): Promise<void> => {
+export const deleteEvent = async (id: string, user: AuthenticatedUser): Promise<void> => {
   await getOwnedEvent(id, user);
   await deleteEventQuery(validEventId(id));
 };

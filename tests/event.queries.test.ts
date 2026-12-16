@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   eventFindUnique: vi.fn(),
   eventFindMany: vi.fn(),
   eventUpdate: vi.fn(),
+  eventUpdateMany: vi.fn(),
   eventDelete: vi.fn(),
   bookingCount: vi.fn(),
   transaction: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("../src/config/prisma.js", () => ({
       findUnique: mocks.eventFindUnique,
       findMany: mocks.eventFindMany,
       update: mocks.eventUpdate,
+      updateMany: mocks.eventUpdateMany,
       delete: mocks.eventDelete,
     },
     booking: { count: mocks.bookingCount },
@@ -26,12 +28,8 @@ vi.mock("../src/config/prisma.js", () => ({
   },
 }));
 
-const {
-  deleteEvent,
-  findEventsByOrganizer,
-  findPublicEvents,
-  updateEvent,
-} = await import("../src/queries/event.queries.js");
+const { deleteEvent, findEventsByOrganizer, findPublicEvents, updateEvent } =
+  await import("../src/queries/event.queries.js");
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -84,24 +82,52 @@ describe("event query errors and capacity", () => {
         clientVersion: "7.10.1",
       }),
     );
+    mocks.eventUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.transaction.mockImplementation(async (callback: (tx: unknown) => unknown) =>
+      callback({
+        event: { updateMany: mocks.eventUpdateMany, update: mocks.eventUpdate },
+        booking: { count: mocks.bookingCount },
+      }),
+    );
 
-    await expect(updateEvent("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { title: "Updated" })).rejects.toMatchObject({
+    await expect(
+      updateEvent("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { title: "Updated" }),
+    ).rejects.toMatchObject({
       statusCode: 404,
       code: "EVENT_NOT_FOUND",
     });
   });
 
+  it("retries serializable capacity updates and maps exhausted conflicts", async () => {
+    const serializationFailure = new Prisma.PrismaClientKnownRequestError("Conflict", {
+      code: "P2034",
+      clientVersion: "7.10.1",
+    });
+    mocks.transaction.mockRejectedValue(serializationFailure);
+
+    await expect(
+      updateEvent("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { capacity: 5 }),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: "EVENT_CONCURRENCY_CONFLICT",
+    });
+    expect(mocks.transaction).toHaveBeenCalledTimes(3);
+  });
+
   it("counts confirmed bookings inside a serializable transaction before capacity update", async () => {
     const transaction = {
       booking: { count: mocks.bookingCount },
-      event: { update: mocks.eventUpdate },
+      event: { update: mocks.eventUpdate, updateMany: mocks.eventUpdateMany },
     };
     mocks.bookingCount.mockResolvedValue(3);
     mocks.eventUpdate.mockResolvedValue({ id: "event" });
-    mocks.transaction.mockImplementation(async (callback: (tx: typeof transaction) => unknown, options: unknown) => {
-      expect(options).toEqual({ isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-      return callback(transaction);
-    });
+    mocks.eventUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.transaction.mockImplementation(
+      async (callback: (tx: typeof transaction) => unknown, options: unknown) => {
+        expect(options).toEqual({ isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+        return callback(transaction);
+      },
+    );
 
     await updateEvent("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { capacity: 5 });
 
@@ -114,12 +140,17 @@ describe("event query errors and capacity", () => {
   it("rejects a capacity below confirmed bookings and does not update", async () => {
     const transaction = {
       booking: { count: mocks.bookingCount },
-      event: { update: mocks.eventUpdate },
+      event: { update: mocks.eventUpdate, updateMany: mocks.eventUpdateMany },
     };
     mocks.bookingCount.mockResolvedValue(6);
-    mocks.transaction.mockImplementation(async (callback: (tx: typeof transaction) => unknown) => callback(transaction));
+    mocks.eventUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.transaction.mockImplementation(async (callback: (tx: typeof transaction) => unknown) =>
+      callback(transaction),
+    );
 
-    await expect(updateEvent("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { capacity: 5 })).rejects.toMatchObject({
+    await expect(
+      updateEvent("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { capacity: 5 }),
+    ).rejects.toMatchObject({
       statusCode: 409,
       code: "EVENT_CAPACITY_CONFLICT",
     });
@@ -136,4 +167,3 @@ describe("event query errors and capacity", () => {
     expect(mocks.eventDelete).not.toHaveBeenCalled();
   });
 });
-

@@ -9,9 +9,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../src/queries/dashboard.queries.js", () => mocks);
 
-const { getAttendeeDashboard, getOrganizerDashboard } = await import(
-  "../src/services/dashboard.service.js"
-);
+const { getAttendeeDashboard, getOrganizerDashboard } =
+  await import("../src/services/dashboard.service.js");
 
 const organizer: AuthenticatedUser = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -58,7 +57,9 @@ describe("dashboard services", () => {
       upcomingPublishedEvents: [event()],
     });
 
-    await expect(getOrganizerDashboard(organizer, new Date("2026-12-16T00:00:00.000Z"))).resolves.toMatchObject({
+    await expect(
+      getOrganizerDashboard(organizer, new Date("2026-12-16T00:00:00.000Z")),
+    ).resolves.toMatchObject({
       totalOwnedEvents: 4,
       draftEventCount: 1,
       publishedEventCount: 1,
@@ -75,10 +76,22 @@ describe("dashboard services", () => {
       totalBookings: 4,
       bookingStatusCounts: { CONFIRMED: 3, CANCELLED: 1 },
       bookings: [
-        booking(BookingStatus.CONFIRMED, EventStatus.PUBLISHED, new Date("2026-12-17T00:00:00.000Z")),
+        booking(
+          BookingStatus.CONFIRMED,
+          EventStatus.PUBLISHED,
+          new Date("2026-12-17T00:00:00.000Z"),
+        ),
         booking(BookingStatus.CONFIRMED, EventStatus.CANCELLED),
-        booking(BookingStatus.CONFIRMED, EventStatus.COMPLETED, new Date("2026-12-15T00:00:00.000Z")),
-        booking(BookingStatus.CANCELLED, EventStatus.PUBLISHED, new Date("2026-12-15T00:00:00.000Z")),
+        booking(
+          BookingStatus.CONFIRMED,
+          EventStatus.COMPLETED,
+          new Date("2026-12-15T00:00:00.000Z"),
+        ),
+        booking(
+          BookingStatus.CANCELLED,
+          EventStatus.PUBLISHED,
+          new Date("2026-12-15T00:00:00.000Z"),
+        ),
       ],
     });
 

@@ -145,18 +145,14 @@ describe("authorize middleware", () => {
   });
 
   it("returns 403 for a disallowed role", async () => {
-    const response = await request(authorizationApp(UserRole.ATTENDEE)).get(
-      "/protected",
-    );
+    const response = await request(authorizationApp(UserRole.ATTENDEE)).get("/protected");
 
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe("FORBIDDEN");
   });
 
   it("allows an authenticated user with an allowed role", async () => {
-    const response = await request(authorizationApp(UserRole.ORGANIZER)).get(
-      "/protected",
-    );
+    const response = await request(authorizationApp(UserRole.ORGANIZER)).get("/protected");
 
     expect(response.status).toBe(200);
     expect(response.body.status).toBe("allowed");

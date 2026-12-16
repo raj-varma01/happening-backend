@@ -75,8 +75,14 @@ export const getAttendeeDashboard = async (
     totalBookings: dashboard.totalBookings,
     confirmedBookingCount: dashboard.bookingStatusCounts[BookingStatus.CONFIRMED],
     cancelledBookingCount: dashboard.bookingStatusCounts[BookingStatus.CANCELLED],
-    upcomingConfirmedBookings: confirmed.filter(({ event }) => event.startsAt.getTime() >= now.getTime()),
-    pastConfirmedBookings: confirmed.filter(({ event }) => event.startsAt.getTime() < now.getTime()),
-    cancelledBookingHistory: dashboard.bookings.filter(({ status }) => status === BookingStatus.CANCELLED),
+    upcomingConfirmedBookings: confirmed.filter(
+      ({ event }) => event.startsAt.getTime() >= now.getTime(),
+    ),
+    pastConfirmedBookings: confirmed.filter(
+      ({ event }) => event.startsAt.getTime() < now.getTime(),
+    ),
+    cancelledBookingHistory: dashboard.bookings.filter(
+      ({ status }) => status === BookingStatus.CANCELLED,
+    ),
   };
 };

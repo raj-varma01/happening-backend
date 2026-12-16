@@ -1,4 +1,4 @@
-import { Prisma } from "../generated/prisma/client.js";
+import type { Prisma } from "../generated/prisma/client.js";
 import { BookingStatus, EventStatus } from "../generated/prisma/enums.js";
 import { prisma } from "../config/prisma.js";
 

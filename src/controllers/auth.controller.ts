@@ -5,16 +5,9 @@ import {
   login as loginUser,
   register as registerUser,
 } from "../services/auth.service.js";
-import {
-  loginSchema,
-  registerSchema,
-} from "../validators/auth.validator.js";
+import { loginSchema, registerSchema } from "../validators/auth.validator.js";
 
-export const register: RequestHandler = async (
-  request,
-  response,
-  next,
-) => {
+export const register: RequestHandler = async (request, response, next) => {
   try {
     const result = await registerUser(registerSchema.parse(request.body));
     response.status(201).json({ data: result });

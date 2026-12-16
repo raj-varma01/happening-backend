@@ -15,13 +15,9 @@
     // "declaration": true,
     // "declarationMap": true,
     "skipLibCheck": true,
-    "types": [
-      "node"
-    ]
+    "types": ["node"]
   },
-  "include": [
-    "src/**/*.ts"
-  ],
+  "include": ["src/**/*.ts"],
   "exclude": [
     "dist",
     "node_modules",

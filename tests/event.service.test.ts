@@ -16,14 +16,8 @@ vi.mock("../src/queries/event.queries.js", () => ({
   updateEvent: vi.fn(),
 }));
 
-const {
-  cancelEvent,
-  createEvent,
-  deleteEvent,
-  getEvent,
-  publishEvent,
-  updateEvent,
-} = await import("../src/services/event.service.js");
+const { cancelEvent, createEvent, deleteEvent, getEvent, publishEvent, updateEvent } =
+  await import("../src/services/event.service.js");
 
 const mockedCreateEvent = vi.mocked(createEventQuery);
 const mockedDeleteEvent = vi.mocked(deleteEventQuery);
@@ -44,9 +38,7 @@ const attendee: AuthenticatedUser = {
 };
 const eventId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
-const makeEvent = (
-  overrides: Partial<EventRecord> = {},
-): EventRecord => ({
+const makeEvent = (overrides: Partial<EventRecord> = {}): EventRecord => ({
   id: eventId,
   title: "Community meetup",
   description: "A useful meetup",
@@ -106,7 +98,9 @@ describe("event creation", () => {
     { capacity: -1, code: "INVALID_CAPACITY" },
     { capacity: 1.5, code: "INVALID_CAPACITY" },
   ])("rejects invalid capacity $capacity", async ({ capacity, code }) => {
-    await expect(createEvent({ ...createInput, capacity }, organizer)).rejects.toMatchObject({ code });
+    await expect(createEvent({ ...createInput, capacity }, organizer)).rejects.toMatchObject({
+      code,
+    });
   });
 
   it("rejects invalid date ranges and timezones", async () => {
@@ -156,7 +150,9 @@ describe("event visibility", () => {
 describe("event updates", () => {
   it("allows only the owning organizer to update", async () => {
     mockedFindEventById.mockResolvedValue(makeEvent());
-    await expect(updateEvent(eventId, { title: "New title" }, otherOrganizer)).rejects.toMatchObject({
+    await expect(
+      updateEvent(eventId, { title: "New title" }, otherOrganizer),
+    ).rejects.toMatchObject({
       statusCode: 403,
       code: "FORBIDDEN",
     });
@@ -193,9 +189,9 @@ describe("event updates", () => {
     await expect(
       updateEvent(eventId, { endsAt: "2027-01-10T09:00:00.000Z" }, organizer),
     ).rejects.toMatchObject({ code: "INVALID_EVENT_DATES" });
-    await expect(
-      updateEvent(eventId, { capacity: 0 }, organizer),
-    ).rejects.toMatchObject({ code: "INVALID_CAPACITY" });
+    await expect(updateEvent(eventId, { capacity: 0 }, organizer)).rejects.toMatchObject({
+      code: "INVALID_CAPACITY",
+    });
     expect(mockedUpdateEvent).not.toHaveBeenCalled();
   });
 
@@ -261,9 +257,7 @@ describe("deletion", () => {
     await expect(deleteEvent(eventId, organizer)).resolves.toBeUndefined();
     expect(mockedDeleteEvent).toHaveBeenCalledWith(eventId);
 
-    mockedDeleteEvent.mockRejectedValue(
-      new Error("Event cannot be deleted while bookings exist"),
-    );
+    mockedDeleteEvent.mockRejectedValue(new Error("Event cannot be deleted while bookings exist"));
     await expect(deleteEvent(eventId, organizer)).rejects.toThrow(
       "Event cannot be deleted while bookings exist",
     );

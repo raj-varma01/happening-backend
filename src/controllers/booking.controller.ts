@@ -5,10 +5,7 @@ import {
   getMyBookings,
   registerForEvent,
 } from "../services/booking.service.js";
-import {
-  bookingEventIdSchema,
-  bookingIdSchema,
-} from "../validators/booking.validator.js";
+import { bookingEventIdSchema, bookingIdSchema } from "../validators/booking.validator.js";
 
 const authenticatedUser = (request: Parameters<RequestHandler>[0]) => {
   if (request.user === undefined) {

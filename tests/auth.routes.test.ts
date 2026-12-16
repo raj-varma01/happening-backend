@@ -66,9 +66,7 @@ describe("authentication API", () => {
 
   it("logs in a user with valid credentials", async () => {
     const passwordHash = await hashPassword("correct-password");
-    mockedFindUserByEmail.mockResolvedValue(
-      userWithPasswordHash(passwordHash),
-    );
+    mockedFindUserByEmail.mockResolvedValue(userWithPasswordHash(passwordHash));
 
     const response = await request(app).post("/api/v1/auth/login").send({
       email: " API@EXAMPLE.COM ",

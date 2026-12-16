@@ -25,9 +25,8 @@ vi.mock("../src/config/prisma.js", () => ({
   },
 }));
 
-const { getAttendeeDashboardData, getOrganizerDashboardData } = await import(
-  "../src/queries/dashboard.queries.js"
-);
+const { getAttendeeDashboardData, getOrganizerDashboardData } =
+  await import("../src/queries/dashboard.queries.js");
 
 const organizerId = "11111111-1111-4111-8111-111111111111";
 const attendeeId = "22222222-2222-4222-8222-222222222222";
@@ -53,7 +52,9 @@ describe("dashboard queries", () => {
     await getOrganizerDashboardData(organizerId, new Date("2026-12-16T00:00:00.000Z"));
 
     expect(mocks.eventCount).toHaveBeenCalledWith({ where: { organizerId } });
-    expect(mocks.eventGroupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { organizerId } }));
+    expect(mocks.eventGroupBy).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { organizerId } }),
+    );
     expect(mocks.bookingCount).toHaveBeenCalledWith({
       where: { status: BookingStatus.CONFIRMED, event: { organizerId } },
     });
@@ -61,7 +62,9 @@ describe("dashboard queries", () => {
     for (const call of mocks.eventFindMany.mock.calls) {
       expect(call[0].where.organizerId).toBe(organizerId);
       expect(call[0].take).toBe(100);
-      expect(call[0].select._count.select.bookings.where).toEqual({ status: BookingStatus.CONFIRMED });
+      expect(call[0].select._count.select.bookings.where).toEqual({
+        status: BookingStatus.CONFIRMED,
+      });
     }
   });
 
@@ -91,11 +94,15 @@ describe("dashboard queries", () => {
     await getAttendeeDashboardData(attendeeId);
 
     expect(mocks.bookingCount).toHaveBeenCalledWith({ where: { attendeeId } });
-    expect(mocks.bookingGroupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { attendeeId } }));
-    expect(mocks.bookingFindMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { attendeeId },
-      take: 100,
-      select: expect.objectContaining({ event: expect.any(Object) }),
-    }));
+    expect(mocks.bookingGroupBy).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { attendeeId } }),
+    );
+    expect(mocks.bookingFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { attendeeId },
+        take: 100,
+        select: expect.objectContaining({ event: expect.any(Object) }),
+      }),
+    );
   });
 });

@@ -13,9 +13,7 @@ export type AccessTokenPayload = JwtPayload & {
 
 const userIdSchema = z.string().uuid();
 
-const isAccessTokenPayload = (
-  payload: string | JwtPayload,
-): payload is AccessTokenPayload => {
+const isAccessTokenPayload = (payload: string | JwtPayload): payload is AccessTokenPayload => {
   if (typeof payload === "string") {
     return false;
   }

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+src/generated/
+prisma/migrations/
+.env
+.env.*
+!.env.example
+!.env.test.example

@@ -1,9 +1,6 @@
 import type { RequestHandler } from "express";
 import { AppError } from "../errors/AppError.js";
-import {
-  getAttendeeDashboard,
-  getOrganizerDashboard,
-} from "../services/dashboard.service.js";
+import { getAttendeeDashboard, getOrganizerDashboard } from "../services/dashboard.service.js";
 
 const authenticatedUser = (request: Parameters<RequestHandler>[0]) => {
   if (request.user === undefined) {

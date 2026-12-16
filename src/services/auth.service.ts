@@ -9,6 +9,7 @@ import {
 } from "../queries/user.queries.js";
 import { comparePassword, hashPassword } from "../utils/password.js";
 import { signAccessToken } from "../utils/jwt.js";
+import { MAX_PASSWORD_BYTES } from "../validators/auth.validator.js";
 
 export type RegisterInput = {
   name: string;
@@ -34,6 +35,12 @@ const normalizeEmail = (email: string): string => email.trim().toLowerCase();
 
 const normalizeName = (name: string): string => name.trim();
 
+const validatePasswordBytes = (password: string): void => {
+  if (Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
+    throw new AppError(400, "Password must be at most 72 UTF-8 bytes", "PASSWORD_TOO_LONG");
+  }
+};
+
 const validateRole = (role: string): UserRole => {
   if (role === UserRole.ORGANIZER || role === UserRole.ATTENDEE) {
     return role;
@@ -42,21 +49,17 @@ const validateRole = (role: string): UserRole => {
   throw new AppError(400, "Role must be ORGANIZER or ATTENDEE", "INVALID_ROLE");
 };
 
-const notFoundError = (): AppError =>
-  new AppError(404, "User not found", "USER_NOT_FOUND");
+const notFoundError = (): AppError => new AppError(404, "User not found", "USER_NOT_FOUND");
 
 export const register = async (input: RegisterInput): Promise<AuthResult> => {
+  validatePasswordBytes(input.password);
   const email = normalizeEmail(input.email);
   const name = normalizeName(input.name);
   const role = validateRole(input.role);
 
   const existingUser = await findUserByEmail(email);
   if (existingUser !== null) {
-    throw new AppError(
-      409,
-      "A user with that email already exists",
-      "USER_EMAIL_CONFLICT",
-    );
+    throw new AppError(409, "A user with that email already exists", "USER_EMAIL_CONFLICT");
   }
 
   const passwordHash = await hashPassword(input.password);
@@ -74,6 +77,7 @@ export const register = async (input: RegisterInput): Promise<AuthResult> => {
 };
 
 export const login = async (input: LoginInput): Promise<AuthResult> => {
+  validatePasswordBytes(input.password);
   const email = normalizeEmail(input.email);
   const user = await findUserByEmail(email);
 
@@ -81,10 +85,7 @@ export const login = async (input: LoginInput): Promise<AuthResult> => {
     throw invalidCredentialsError();
   }
 
-  const passwordMatches = await comparePassword(
-    input.password,
-    user.passwordHash,
-  );
+  const passwordMatches = await comparePassword(input.password, user.passwordHash);
 
   if (!passwordMatches) {
     throw invalidCredentialsError();

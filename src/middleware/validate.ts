@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { z } from "zod";
+import type { z } from "zod";
 
 type RequestSchemas = {
   body?: z.ZodType;

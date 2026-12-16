@@ -26,17 +26,8 @@ const organizerOnly = [authenticate, authorize("ORGANIZER")] as const;
 
 eventRouter.get("/", validate({ query: publicEventQuerySchema }), listPublic);
 eventRouter.get("/mine", ...organizerOnly, listMine);
-eventRouter.post(
-  "/",
-  ...organizerOnly,
-  validate({ body: createEventSchema }),
-  createEvent,
-);
-eventRouter.get(
-  "/:id",
-  validate({ params: eventIdSchema }),
-  getEvent,
-);
+eventRouter.post("/", ...organizerOnly, validate({ body: createEventSchema }), createEvent);
+eventRouter.get("/:id", validate({ params: eventIdSchema }), getEvent);
 eventRouter.patch(
   "/:id",
   ...organizerOnly,
@@ -56,17 +47,7 @@ eventRouter.post(
   validate({ params: bookingEventIdSchema }),
   registerBooking,
 );
-eventRouter.post(
-  "/:id/cancel",
-  ...organizerOnly,
-  validate({ params: eventIdSchema }),
-  cancelEvent,
-);
-eventRouter.delete(
-  "/:id",
-  ...organizerOnly,
-  validate({ params: eventIdSchema }),
-  deleteEvent,
-);
+eventRouter.post("/:id/cancel", ...organizerOnly, validate({ params: eventIdSchema }), cancelEvent);
+eventRouter.delete("/:id", ...organizerOnly, validate({ params: eventIdSchema }), deleteEvent);
 
 export default eventRouter;

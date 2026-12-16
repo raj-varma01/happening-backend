@@ -1,8 +1,5 @@
 import { Router } from "express";
-import {
-  cancelBooking,
-  listMyBookings,
-} from "../controllers/booking.controller.js";
+import { cancelBooking, listMyBookings } from "../controllers/booking.controller.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import { validate } from "../middleware/validate.js";

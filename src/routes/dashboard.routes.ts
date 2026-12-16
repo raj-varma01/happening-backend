@@ -5,17 +5,7 @@ import { authorize } from "../middleware/authorize.js";
 
 const dashboardRouter = Router();
 
-dashboardRouter.get(
-  "/organizer",
-  authenticate,
-  authorize("ORGANIZER"),
-  organizerDashboard,
-);
-dashboardRouter.get(
-  "/attendee",
-  authenticate,
-  authorize("ATTENDEE"),
-  attendeeDashboard,
-);
+dashboardRouter.get("/organizer", authenticate, authorize("ORGANIZER"), organizerDashboard);
+dashboardRouter.get("/attendee", authenticate, authorize("ATTENDEE"), attendeeDashboard);
 
 export default dashboardRouter;

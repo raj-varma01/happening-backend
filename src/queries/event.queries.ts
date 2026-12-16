@@ -3,6 +3,8 @@ import { BookingStatus, EventStatus } from "../generated/prisma/enums.js";
 import { AppError } from "../errors/AppError.js";
 import { prisma } from "../config/prisma.js";
 
+const SERIALIZATION_RETRIES = 3;
+
 const eventSelect = {
   id: true,
   title: true,
@@ -57,11 +59,20 @@ export type PublicEventFilters = {
 };
 
 const mapPrismaError = (error: unknown, operation: string): never => {
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+    throw new AppError(404, "Event not found", "EVENT_NOT_FOUND");
+  }
+
   if (
     error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === "P2025"
+    error.code === "P2034" &&
+    operation === "update"
   ) {
-    throw new AppError(404, "Event not found", "EVENT_NOT_FOUND");
+    throw new AppError(
+      409,
+      "The event changed while updating. Please try again",
+      "EVENT_CONCURRENCY_CONFLICT",
+    );
   }
 
   if (
@@ -79,9 +90,7 @@ const mapPrismaError = (error: unknown, operation: string): never => {
   throw error;
 };
 
-export const createEvent = async (
-  input: CreateEventInput,
-): Promise<EventRecord> => {
+export const createEvent = async (input: CreateEventInput): Promise<EventRecord> => {
   try {
     return await prisma.event.create({ data: input, select: eventSelect });
   } catch (error: unknown) {
@@ -89,15 +98,11 @@ export const createEvent = async (
   }
 };
 
-export const findEventById = async (
-  id: string,
-): Promise<EventRecord | null> => {
+export const findEventById = async (id: string): Promise<EventRecord | null> => {
   return prisma.event.findUnique({ where: { id }, select: eventSelect });
 };
 
-export const findEventsByOrganizer = async (
-  organizerId: string,
-): Promise<EventRecord[]> => {
+export const findEventsByOrganizer = async (organizerId: string): Promise<EventRecord[]> => {
   return prisma.event.findMany({
     where: { organizerId },
     orderBy: [{ startsAt: "asc" }, { id: "asc" }],
@@ -105,9 +110,7 @@ export const findEventsByOrganizer = async (
   });
 };
 
-export const findPublicEvents = async (
-  filters: PublicEventFilters,
-): Promise<EventRecord[]> => {
+export const findPublicEvents = async (filters: PublicEventFilters): Promise<EventRecord[]> => {
   const startsAt: Prisma.DateTimeFilter = {};
   if (filters.startsAtFrom !== undefined) startsAt.gte = filters.startsAtFrom;
   if (filters.startsAtTo !== undefined) startsAt.lte = filters.startsAtTo;
@@ -127,45 +130,46 @@ export const findPublicEvents = async (
   });
 };
 
-export const updateEvent = async (
-  id: string,
-  input: UpdateEventInput,
-): Promise<EventRecord> => {
-  try {
-    if (input.capacity === undefined) {
-      return await prisma.event.update({
-        where: { id },
-        data: input,
-        select: eventSelect,
-      });
+export const updateEvent = async (id: string, input: UpdateEventInput): Promise<EventRecord> => {
+  for (let attempt = 0; attempt < SERIALIZATION_RETRIES; attempt += 1) {
+    try {
+      return await prisma.$transaction(
+        async (transaction) => {
+          await transaction.event.updateMany({
+            where: { id },
+            data: { updatedAt: new Date() },
+          });
+
+          if (input.capacity !== undefined) {
+            const confirmedBookings = await transaction.booking.count({
+              where: { eventId: id, status: BookingStatus.CONFIRMED },
+            });
+            if (confirmedBookings > input.capacity) {
+              throw new AppError(
+                409,
+                "Capacity cannot be lower than confirmed bookings",
+                "EVENT_CAPACITY_CONFLICT",
+              );
+            }
+          }
+
+          return transaction.event.update({ where: { id }, data: input, select: eventSelect });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error: unknown) {
+      const isSerializationConflict =
+        error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034";
+      if (isSerializationConflict && attempt < SERIALIZATION_RETRIES - 1) continue;
+      return mapPrismaError(error, "update");
     }
-
-    const capacity = input.capacity;
-
-    return await prisma.$transaction(
-      async (transaction) => {
-        const confirmedBookings = await transaction.booking.count({
-          where: { eventId: id, status: BookingStatus.CONFIRMED },
-        });
-        if (confirmedBookings > capacity) {
-          throw new AppError(
-            409,
-            "Capacity cannot be lower than confirmed bookings",
-            "EVENT_CAPACITY_CONFLICT",
-          );
-        }
-
-        return transaction.event.update({
-          where: { id },
-          data: input,
-          select: eventSelect,
-        });
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
-  } catch (error: unknown) {
-    return mapPrismaError(error, "update");
   }
+
+  throw new AppError(
+    409,
+    "The event changed while updating. Please try again",
+    "EVENT_CONCURRENCY_CONFLICT",
+  );
 };
 
 export const deleteEvent = async (id: string): Promise<void> => {

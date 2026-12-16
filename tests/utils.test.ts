@@ -1,13 +1,7 @@
 import jwt from "jsonwebtoken";
 import { describe, expect, it } from "vitest";
-import {
-  comparePassword,
-  hashPassword,
-} from "../src/utils/password.js";
-import {
-  signAccessToken,
-  verifyAccessToken,
-} from "../src/utils/jwt.js";
+import { comparePassword, hashPassword } from "../src/utils/password.js";
+import { signAccessToken, verifyAccessToken } from "../src/utils/jwt.js";
 
 const userId = "11111111-1111-4111-8111-111111111111";
 const testSecret = "test-only-jwt-secret-with-at-least-32-characters";
@@ -29,17 +23,13 @@ describe("password utilities", () => {
   it("accepts the correct password", async () => {
     const passwordHash = await hashPassword("correct-password");
 
-    await expect(
-      comparePassword("correct-password", passwordHash),
-    ).resolves.toBe(true);
+    await expect(comparePassword("correct-password", passwordHash)).resolves.toBe(true);
   });
 
   it("rejects an incorrect password", async () => {
     const passwordHash = await hashPassword("correct-password");
 
-    await expect(
-      comparePassword("incorrect-password", passwordHash),
-    ).resolves.toBe(false);
+    await expect(comparePassword("incorrect-password", passwordHash)).resolves.toBe(false);
   });
 });
 

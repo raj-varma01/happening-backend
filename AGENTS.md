@@ -24,6 +24,11 @@ These instructions apply to the Event Management App backend. Follow them for ev
 - Enforce ownership and role checks in the service layer as well as at the route boundary; never rely on hidden UI controls.
 - Use secure password hashing, never store plaintext passwords and protect authentication tokens against accidental exposure.
 - Never expose credentials, tokens, password hashes, internal stack traces, or unnecessary personal data in responses or logs.
+- Public registration intentionally supports both `ORGANIZER` and `ATTENDEE` roles; this is a product decision with privilege-escalation tradeoffs and must remain covered by tests.
+- Event cancellation intentionally preserves all booking history, including confirmed bookings recorded before cancellation; cancellation must not delete or rewrite historical bookings.
+- Keep authentication rate limits, explicit body-size limits, security headers, and environment-based CORS allowlists enabled. The default in-memory rate limiter is process-local and must be replaced or coordinated with shared storage for multi-instance deployments.
+- Keep Express's proxy trust disabled unless deployment topology is explicitly reviewed; never trust forwarded client IP headers blindly when enforcing rate limits.
+- Passwords must be limited to bcrypt's 72 UTF-8 byte input maximum before hashing or comparison. Never log passwords, authorization headers, tokens, connection strings, or sensitive request bodies.
 
 ## Database and domain safety
 
@@ -55,3 +60,6 @@ These instructions apply to the Event Management App backend. Follow them for ev
 
 - Keep changes focused and reviewable; do not install packages, alter unrelated files, or introduce speculative abstractions.
 - Before handoff, inspect the diff and report changed files, checks performed and their results, and unresolved issues. Do not claim verification that was not run.
+- After implementation, run configured static checks, relevant automated tests, and a change review before completion.
+- Never bypass Git hooks or CI checks, and never weaken lint rules merely to silence failures.
+- Report unresolved dependency security advisories and verification blockers explicitly in the handoff.

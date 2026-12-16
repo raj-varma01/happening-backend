@@ -1,8 +1,5 @@
 import { UserRole } from "../src/generated/prisma/enums.js";
-import {
-  comparePassword,
-  hashPassword,
-} from "../src/utils/password.js";
+import { comparePassword, hashPassword } from "../src/utils/password.js";
 import {
   createUser,
   findUserByEmail,
@@ -18,9 +15,7 @@ vi.mock("../src/queries/user.queries.js", () => ({
   findUserById: vi.fn(),
 }));
 
-const { getCurrentUser, login, register } = await import(
-  "../src/services/auth.service.js"
-);
+const { getCurrentUser, login, register } = await import("../src/services/auth.service.js");
 
 const mockedCreateUser = vi.mocked(createUser);
 const mockedFindUserByEmail = vi.mocked(findUserByEmail);
@@ -91,6 +86,24 @@ describe("register", () => {
       code: "USER_EMAIL_CONFLICT",
     });
   });
+
+  it.each(["a".repeat(73), "🙂".repeat(19)])(
+    "rejects passwords longer than 72 UTF-8 bytes",
+    async (password) => {
+      await expect(
+        register({
+          name: "New User",
+          email: "new@example.com",
+          password,
+          role: UserRole.ATTENDEE,
+        }),
+      ).rejects.toMatchObject({ code: "PASSWORD_TOO_LONG" });
+      await expect(login({ email: "existing@example.com", password })).rejects.toMatchObject({
+        code: "PASSWORD_TOO_LONG",
+      });
+      expect(mockedFindUserByEmail).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("login", () => {
@@ -105,9 +118,7 @@ describe("login", () => {
 
     expect(mockedFindUserByEmail).toHaveBeenCalledWith("existing@example.com");
     expect(result.user).not.toHaveProperty("passwordHash");
-    await expect(
-      comparePassword("correct-password", passwordHash),
-    ).resolves.toBe(true);
+    await expect(comparePassword("correct-password", passwordHash)).resolves.toBe(true);
   });
 
   it.each([
@@ -124,9 +135,7 @@ describe("login", () => {
   ])("uses the generic authentication error for $label", async ({ user, password }) => {
     mockedFindUserByEmail.mockResolvedValue(user);
 
-    await expect(
-      login({ email: "existing@example.com", password }),
-    ).rejects.toMatchObject({
+    await expect(login({ email: "existing@example.com", password })).rejects.toMatchObject({
       statusCode: 401,
       code: "INVALID_CREDENTIALS",
       message: "Invalid email or password",

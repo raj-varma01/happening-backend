@@ -88,9 +88,15 @@ describe("booking API", () => {
     expect(listing.body).toEqual({ data: { bookings: [bookingResponse] } });
     expect(cancellation.status).toBe(200);
     expect(cancellation.body).toEqual({ data: { booking: cancelledBookingResponse } });
-    expect(mocks.registerForEvent).toHaveBeenCalledWith(eventId, expect.objectContaining({ id: attendee.id }));
+    expect(mocks.registerForEvent).toHaveBeenCalledWith(
+      eventId,
+      expect.objectContaining({ id: attendee.id }),
+    );
     expect(mocks.getMyBookings).toHaveBeenCalledWith(expect.objectContaining({ id: attendee.id }));
-    expect(mocks.cancelBooking).toHaveBeenCalledWith(bookingId, expect.objectContaining({ id: attendee.id }));
+    expect(mocks.cancelBooking).toHaveBeenCalledWith(
+      bookingId,
+      expect.objectContaining({ id: attendee.id }),
+    );
   });
 
   it("requires valid authentication before protected operations", async () => {
@@ -115,9 +121,7 @@ describe("booking API", () => {
       request(app)
         .post(`/api/v1/events/${eventId}/bookings`)
         .set("Authorization", tokenFor(organizer)),
-      request(app)
-        .get("/api/v1/bookings/mine")
-        .set("Authorization", tokenFor(organizer)),
+      request(app).get("/api/v1/bookings/mine").set("Authorization", tokenFor(organizer)),
       request(app)
         .post(`/api/v1/bookings/${bookingId}/cancel`)
         .set("Authorization", tokenFor(organizer)),

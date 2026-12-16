@@ -42,7 +42,11 @@ const organizer: SafeUser = {
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
   updatedAt: new Date("2026-01-01T00:00:00.000Z"),
 };
-const attendee: SafeUser = { ...organizer, id: "22222222-2222-4222-8222-222222222222", role: UserRole.ATTENDEE };
+const attendee: SafeUser = {
+  ...organizer,
+  id: "22222222-2222-4222-8222-222222222222",
+  role: UserRole.ATTENDEE,
+};
 const eventId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const event = {
   id: eventId,
@@ -178,4 +182,3 @@ describe("event API", () => {
     );
   });
 });
-

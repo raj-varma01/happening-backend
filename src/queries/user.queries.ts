@@ -1,5 +1,4 @@
 import { Prisma, type User } from "../generated/prisma/client.js";
-import { UserRole } from "../generated/prisma/enums.js";
 import { AppError } from "../errors/AppError.js";
 import { prisma } from "../config/prisma.js";
 
@@ -25,14 +24,9 @@ export type UserWithPasswordHash = Prisma.UserGetPayload<{
   select: typeof userWithPasswordHashSelect;
 }>;
 
-export type CreateUserInput = Pick<
-  User,
-  "name" | "email" | "passwordHash" | "role"
->;
+export type CreateUserInput = Pick<User, "name" | "email" | "passwordHash" | "role">;
 
-export const findUserByEmail = async (
-  email: string,
-): Promise<UserWithPasswordHash | null> => {
+export const findUserByEmail = async (email: string): Promise<UserWithPasswordHash | null> => {
   return prisma.user.findUnique({
     where: { email },
     select: userWithPasswordHashSelect,
@@ -46,24 +40,15 @@ export const findUserById = async (id: string): Promise<SafeUser | null> => {
   });
 };
 
-export const createUser = async (
-  input: CreateUserInput,
-): Promise<SafeUser> => {
+export const createUser = async (input: CreateUserInput): Promise<SafeUser> => {
   try {
     return await prisma.user.create({
       data: input,
       select: safeUserSelect,
     });
   } catch (error: unknown) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    ) {
-      throw new AppError(
-        409,
-        "A user with that email already exists",
-        "USER_EMAIL_CONFLICT",
-      );
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new AppError(409, "A user with that email already exists", "USER_EMAIL_CONFLICT");
     }
 
     throw error;

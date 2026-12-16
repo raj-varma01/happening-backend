@@ -1,4 +1,5 @@
-import { Prisma, type Booking } from "../generated/prisma/client.js";
+import type { Prisma } from "../generated/prisma/client.js";
+import { type Booking } from "../generated/prisma/client.js";
 import { BookingStatus, EventStatus } from "../generated/prisma/enums.js";
 import { prisma } from "../config/prisma.js";
 
@@ -26,14 +27,22 @@ export type BookingEventRecord = Prisma.EventGetPayload<{
   select: typeof bookingEventSelect;
 }>;
 
-export type CreateBookingInput = Pick<
-  Booking,
-  "eventId" | "attendeeId"
->;
+export type CreateBookingInput = Pick<Booking, "eventId" | "attendeeId">;
 
 type BookingDatabase = Pick<Prisma.TransactionClient, "booking" | "event">;
 
 const database = (client?: BookingDatabase): BookingDatabase => client ?? prisma;
+
+export const lockEventForBooking = async (
+  eventId: string,
+  client?: BookingDatabase,
+): Promise<boolean> => {
+  const result = await database(client).event.updateMany({
+    where: { id: eventId },
+    data: { updatedAt: new Date() },
+  });
+  return result.count === 1;
+};
 
 export const createConfirmedBooking = async (
   input: CreateBookingInput,

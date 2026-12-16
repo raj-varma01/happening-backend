@@ -2,9 +2,11 @@ import { z } from "zod";
 
 const eventDate = z.string().datetime({ offset: true });
 
-export const eventIdSchema = z.object({
-  id: z.string().uuid(),
-}).strict();
+export const eventIdSchema = z
+  .object({
+    id: z.string().uuid(),
+  })
+  .strict();
 
 const eventFields = {
   title: z.string().trim().min(1).max(200),

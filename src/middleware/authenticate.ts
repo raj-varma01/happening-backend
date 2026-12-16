@@ -1,19 +1,12 @@
 import type { RequestHandler } from "express";
 import { AppError } from "../errors/AppError.js";
 import { findUserById } from "../queries/user.queries.js";
-import {
-  verifyAccessToken,
-  type AccessTokenPayload,
-} from "../utils/jwt.js";
+import { verifyAccessToken, type AccessTokenPayload } from "../utils/jwt.js";
 
 const unauthorizedError = (): AppError =>
   new AppError(401, "Authentication required", "UNAUTHORIZED");
 
-export const authenticate: RequestHandler = async (
-  request,
-  _response,
-  next,
-) => {
+export const authenticate: RequestHandler = async (request, _response, next) => {
   try {
     const authorization = request.get("authorization");
     if (authorization === undefined) {

@@ -2,14 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "../src/generated/prisma/client.js";
 import { BookingStatus, EventStatus, UserRole } from "../src/generated/prisma/enums.js";
 import type { BookingRecord, BookingEventRecord } from "../src/queries/booking.queries.js";
-import {
-  cancelBooking as cancelBookingQuery,
-  countConfirmedBookingsForEvent,
-  createConfirmedBooking,
-  findBookingById,
-  findEventForBooking,
-  listBookingsByAttendee,
-} from "../src/queries/booking.queries.js";
 import type { AuthenticatedUser } from "../src/types/express.js";
 
 const mocks = vi.hoisted(() => ({
@@ -20,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   findBookingById: vi.fn(),
   findEventForBooking: vi.fn(),
   listBookingsByAttendee: vi.fn(),
+  lockEventForBooking: vi.fn(),
 }));
 
 vi.mock("../src/config/prisma.js", () => ({
@@ -33,14 +26,11 @@ vi.mock("../src/queries/booking.queries.js", () => ({
   findBookingById: mocks.findBookingById,
   findEventForBooking: mocks.findEventForBooking,
   listBookingsByAttendee: mocks.listBookingsByAttendee,
+  lockEventForBooking: mocks.lockEventForBooking,
 }));
 
-const {
-  cancelBooking,
-  getBooking,
-  getMyBookings,
-  registerForEvent,
-} = await import("../src/services/booking.service.js");
+const { cancelBooking, getBooking, getMyBookings, registerForEvent } =
+  await import("../src/services/booking.service.js");
 
 const attendee: AuthenticatedUser = {
   id: "33333333-3333-4333-8333-333333333333",
@@ -85,6 +75,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   runTransaction();
   mocks.findEventForBooking.mockResolvedValue(makeEvent());
+  mocks.lockEventForBooking.mockResolvedValue(true);
   mocks.countConfirmedBookingsForEvent.mockResolvedValue(0);
   mocks.createConfirmedBooking.mockResolvedValue(makeBooking());
 });
@@ -92,10 +83,9 @@ beforeEach(() => {
 describe("booking registration", () => {
   it("registers an attendee in a Serializable transaction", async () => {
     await expect(registerForEvent(eventId, attendee)).resolves.toEqual(makeBooking());
-    expect(mocks.transaction).toHaveBeenCalledWith(
-      expect.any(Function),
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
+    expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    });
     expect(mocks.findEventForBooking).toHaveBeenCalledWith(eventId, expect.any(Object));
     expect(mocks.countConfirmedBookingsForEvent).toHaveBeenCalledWith(eventId, expect.any(Object));
     expect(mocks.createConfirmedBooking).toHaveBeenCalledWith(
@@ -163,8 +153,8 @@ describe("booking registration", () => {
     mocks.transaction
       .mockRejectedValueOnce(serializationFailure)
       .mockRejectedValueOnce(serializationFailure)
-      .mockImplementationOnce(
-        async (callback: (transaction: object) => Promise<unknown>) => callback({}),
+      .mockImplementationOnce(async (callback: (transaction: object) => Promise<unknown>) =>
+        callback({}),
       );
 
     await expect(registerForEvent(eventId, attendee)).resolves.toEqual(makeBooking());
