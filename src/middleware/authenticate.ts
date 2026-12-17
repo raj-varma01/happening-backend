@@ -49,3 +49,12 @@ export const authenticate: RequestHandler = async (request, _response, next) => 
     next(error);
   }
 };
+
+export const optionalAuthenticate: RequestHandler = (request, response, next) => {
+  if (request.get("authorization") === undefined) {
+    next();
+    return;
+  }
+
+  void authenticate(request, response, next);
+};

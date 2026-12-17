@@ -71,6 +71,10 @@ const validateDatesAndCapacity = (
       "INVALID_CAPACITY",
     );
   }
+  const now = Date.now();
+  if (startsAt.getTime() <= now || endsAt.getTime() <= now) {
+    throw new AppError(400, "Please select valid future date and time", "INVALID_EVENT_DATES");
+  }
   if (endsAt.getTime() <= startsAt.getTime()) {
     throw new AppError(400, "endsAt must be later than startsAt", "INVALID_EVENT_DATES");
   }
