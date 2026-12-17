@@ -76,7 +76,6 @@ Set values in `.env` using placeholders such as these; do not commit real secret
 ```dotenv
 PORT=3000
 DATABASE_URL="postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require"
-DATABASE_URL_UNPOOLED="postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require"
 NODE_ENV=development
 JWT_SECRET="replace-with-at-least-32-random-characters"
 CORS_ORIGINS="http://localhost:3000"
@@ -91,7 +90,7 @@ REGISTER_RATE_LIMIT_MAX=5
 ### Set up Neon PostgreSQL
 
 1. Create a Neon project and a database/role in the Neon console.
-2. Copy the pooled connection string into `DATABASE_URL` and, where applicable, the direct/unpooled string into `DATABASE_URL_UNPOOLED`.
+2. Copy your PostgreSQL connection string into `DATABASE_URL`.
 3. Keep the credentials in the local `.env` only. Never put real values in documentation, fixtures, logs, or Git.
 4. Apply the existing migration and generate the client:
 

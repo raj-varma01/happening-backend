@@ -13,7 +13,6 @@ jobs:
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://ci-user:ci-password@localhost/ci-database
-      DATABASE_URL_UNPOOLED: postgresql://ci-user:ci-password@localhost/ci-database
       JWT_SECRET: ci-only-jwt-secret-with-at-least-32-characters
       CORS_ORIGINS: http://localhost:3000
 
