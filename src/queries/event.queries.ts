@@ -53,6 +53,7 @@ export type UpdateEventInput = Partial<
 export type PublicEventFilters = {
   startsAtFrom?: Date;
   startsAtTo?: Date;
+  search?: string;
   location?: string;
   limit: number;
   offset: number;
@@ -122,6 +123,15 @@ export const findPublicEvents = async (
     where: {
       status: EventStatus.PUBLISHED,
       startsAt,
+      ...(filters.search !== undefined
+        ? {
+            OR: [
+              { title: { contains: filters.search, mode: "insensitive" } },
+              { description: { contains: filters.search, mode: "insensitive" } },
+              { location: { contains: filters.search, mode: "insensitive" } },
+            ],
+          }
+        : {}),
       ...(filters.location !== undefined
         ? { location: { contains: filters.location, mode: "insensitive" } }
         : {}),
