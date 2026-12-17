@@ -5,6 +5,7 @@ import {
   deleteEvent,
   getEvent,
   listMine,
+  listAttendees,
   listPublic,
   publishEvent,
   updateEvent,
@@ -27,6 +28,12 @@ const organizerOnly = [authenticate, authorize("ORGANIZER")] as const;
 eventRouter.get("/", validate({ query: publicEventQuerySchema }), listPublic);
 eventRouter.get("/mine", ...organizerOnly, listMine);
 eventRouter.post("/", ...organizerOnly, validate({ body: createEventSchema }), createEvent);
+eventRouter.get(
+  "/:id/attendees",
+  ...organizerOnly,
+  validate({ params: eventIdSchema }),
+  listAttendees,
+);
 eventRouter.get("/:id", validate({ params: eventIdSchema }), getEvent);
 eventRouter.patch(
   "/:id",

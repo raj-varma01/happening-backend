@@ -2,6 +2,8 @@ import { z } from "zod";
 
 const eventDate = z.string().datetime({ offset: true });
 
+export const MAX_EVENT_CAPACITY = 2_147_483_647;
+
 export const eventIdSchema = z
   .object({
     id: z.string().uuid(),
@@ -10,9 +12,9 @@ export const eventIdSchema = z
 
 const eventFields = {
   title: z.string().trim().min(1).max(200),
-  description: z.string().nullable().optional(),
-  location: z.string().trim().max(255).nullable().optional(),
-  capacity: z.number().int().positive(),
+  description: z.string().trim().min(1),
+  location: z.string().trim().min(1).max(255),
+  capacity: z.number().int().min(1).max(MAX_EVENT_CAPACITY),
   startsAt: eventDate,
   endsAt: eventDate,
   timeZone: z.string().trim().min(1).max(64),

@@ -5,19 +5,31 @@ import {
   createEvent as createEventQuery,
   deleteEvent as deleteEventQuery,
   findEventById,
+  findEventDetailsById,
+  findConfirmedAttendees,
   updateEvent as updateEventQuery,
 } from "../src/queries/event.queries.js";
 import type { AuthenticatedUser } from "../src/types/express.js";
+import { MAX_EVENT_CAPACITY } from "../src/validators/event.validator.js";
 
 vi.mock("../src/queries/event.queries.js", () => ({
   createEvent: vi.fn(),
   deleteEvent: vi.fn(),
   findEventById: vi.fn(),
+  findEventDetailsById: vi.fn(),
+  findConfirmedAttendees: vi.fn(),
   updateEvent: vi.fn(),
 }));
 
-const { cancelEvent, createEvent, deleteEvent, getEvent, publishEvent, updateEvent } =
-  await import("../src/services/event.service.js");
+const {
+  cancelEvent,
+  createEvent,
+  deleteEvent,
+  getEvent,
+  publishEvent,
+  updateEvent,
+  listEventAttendees,
+} = await import("../src/services/event.service.js");
 
 const mockedCreateEvent = vi.mocked(createEventQuery);
 const mockedDeleteEvent = vi.mocked(deleteEventQuery);
@@ -97,10 +109,23 @@ describe("event creation", () => {
     { capacity: 0, code: "INVALID_CAPACITY" },
     { capacity: -1, code: "INVALID_CAPACITY" },
     { capacity: 1.5, code: "INVALID_CAPACITY" },
+    { capacity: MAX_EVENT_CAPACITY + 1, code: "INVALID_CAPACITY" },
+    { capacity: Number.MAX_SAFE_INTEGER, code: "INVALID_CAPACITY" },
+    { capacity: Number.POSITIVE_INFINITY, code: "INVALID_CAPACITY" },
+    { capacity: Number.NaN, code: "INVALID_CAPACITY" },
   ])("rejects invalid capacity $capacity", async ({ capacity, code }) => {
     await expect(createEvent({ ...createInput, capacity }, organizer)).rejects.toMatchObject({
       code,
     });
+  });
+
+  it("accepts the PostgreSQL integer capacity maximum", async () => {
+    const created = makeEvent({ capacity: MAX_EVENT_CAPACITY });
+    mockedCreateEvent.mockResolvedValue(created);
+
+    await expect(
+      createEvent({ ...createInput, capacity: MAX_EVENT_CAPACITY }, organizer),
+    ).resolves.toEqual(created);
   });
 
   it("rejects invalid date ranges and timezones", async () => {
@@ -116,15 +141,22 @@ describe("event creation", () => {
 describe("event visibility", () => {
   it("allows public users to view published events", async () => {
     const event = makeEvent({ status: EventStatus.PUBLISHED });
-    mockedFindEventById.mockResolvedValue(event);
+    vi.mocked(findEventDetailsById).mockResolvedValue({ ...event, _count: { bookings: 2 } });
 
-    await expect(getEvent(eventId)).resolves.toEqual(event);
+    await expect(getEvent(eventId)).resolves.toEqual({
+      ...event,
+      confirmedBookingCount: 2,
+      remainingCapacity: 48,
+    });
   });
 
   it.each([EventStatus.DRAFT, EventStatus.CANCELLED])(
     "hides %s events from public users",
     async (status) => {
-      mockedFindEventById.mockResolvedValue(makeEvent({ status }));
+      vi.mocked(findEventDetailsById).mockResolvedValue({
+        ...makeEvent({ status }),
+        _count: { bookings: 0 },
+      });
       await expect(getEvent(eventId)).rejects.toMatchObject({
         statusCode: 404,
         code: "EVENT_NOT_FOUND",
@@ -134,12 +166,16 @@ describe("event visibility", () => {
 
   it("allows the owning organizer to view a draft", async () => {
     const event = makeEvent();
-    mockedFindEventById.mockResolvedValue(event);
-    await expect(getEvent(eventId, organizer)).resolves.toEqual(event);
+    vi.mocked(findEventDetailsById).mockResolvedValue({ ...event, _count: { bookings: 2 } });
+    await expect(getEvent(eventId, organizer)).resolves.toEqual({
+      ...event,
+      confirmedBookingCount: 2,
+      remainingCapacity: 48,
+    });
   });
 
   it("hides another organizer's draft", async () => {
-    mockedFindEventById.mockResolvedValue(makeEvent());
+    vi.mocked(findEventDetailsById).mockResolvedValue({ ...makeEvent(), _count: { bookings: 0 } });
     await expect(getEvent(eventId, otherOrganizer)).rejects.toMatchObject({
       statusCode: 404,
       code: "EVENT_NOT_FOUND",
@@ -193,6 +229,25 @@ describe("event updates", () => {
       code: "INVALID_CAPACITY",
     });
     expect(mockedUpdateEvent).not.toHaveBeenCalled();
+  });
+
+  it("rejects update capacity above the PostgreSQL integer maximum", async () => {
+    mockedFindEventById.mockResolvedValue(makeEvent());
+
+    await expect(
+      updateEvent(eventId, { capacity: MAX_EVENT_CAPACITY + 1 }, organizer),
+    ).rejects.toMatchObject({ code: "INVALID_CAPACITY" });
+    expect(mockedUpdateEvent).not.toHaveBeenCalled();
+  });
+
+  it("accepts the PostgreSQL integer capacity maximum on update", async () => {
+    const updated = makeEvent({ capacity: MAX_EVENT_CAPACITY });
+    mockedFindEventById.mockResolvedValue(makeEvent());
+    mockedUpdateEvent.mockResolvedValue(updated);
+
+    await expect(
+      updateEvent(eventId, { capacity: MAX_EVENT_CAPACITY }, organizer),
+    ).resolves.toEqual(updated);
   });
 
   it("does not swallow a serialization failure from a concurrent update", async () => {
@@ -261,5 +316,54 @@ describe("deletion", () => {
     await expect(deleteEvent(eventId, organizer)).rejects.toThrow(
       "Event cannot be deleted while bookings exist",
     );
+  });
+});
+
+describe("event attendee roster", () => {
+  it("returns only the safe identity and registration timestamp fields", async () => {
+    mockedFindEventById.mockResolvedValue(makeEvent());
+    const registeredAt = new Date("2027-01-01T12:00:00Z");
+    vi.mocked(findConfirmedAttendees).mockResolvedValue([
+      {
+        attendeeId: attendee.id,
+        createdAt: registeredAt,
+        attendee: { name: "Attendee", email: "attendee@example.test" },
+      },
+    ]);
+    await expect(listEventAttendees(eventId, organizer)).resolves.toEqual([
+      {
+        attendeeId: attendee.id,
+        name: "Attendee",
+        email: "attendee@example.test",
+        registeredAt,
+      },
+    ]);
+    expect(findConfirmedAttendees).toHaveBeenCalledWith(eventId);
+  });
+
+  it("returns an empty roster when there are no confirmed registrations", async () => {
+    mockedFindEventById.mockResolvedValue(makeEvent());
+    vi.mocked(findConfirmedAttendees).mockResolvedValue([]);
+    await expect(listEventAttendees(eventId, organizer)).resolves.toEqual([]);
+  });
+
+  it.each([otherOrganizer, attendee])(
+    "denies a foreign organizer or attendee before reading identities",
+    async (user) => {
+      mockedFindEventById.mockResolvedValue(makeEvent());
+      await expect(listEventAttendees(eventId, user)).rejects.toMatchObject({
+        statusCode: 403,
+        code: "FORBIDDEN",
+      });
+      expect(findConfirmedAttendees).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects missing events without querying registrations", async () => {
+    mockedFindEventById.mockResolvedValue(null);
+    await expect(listEventAttendees(eventId, organizer)).rejects.toMatchObject({
+      code: "EVENT_NOT_FOUND",
+    });
+    expect(findConfirmedAttendees).not.toHaveBeenCalled();
   });
 });

@@ -11,12 +11,14 @@ const environmentSchema = z.object({
     .number()
     .int()
     .positive()
+    .max(2_147_483_647)
     .default(15 * 60 * 1000),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   REGISTER_RATE_LIMIT_WINDOW_MS: z.coerce
     .number()
     .int()
     .positive()
+    .max(2_147_483_647)
     .default(60 * 60 * 1000),
   REGISTER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
 });

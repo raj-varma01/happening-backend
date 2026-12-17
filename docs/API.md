@@ -103,11 +103,13 @@ Other statuses: `401 UNAUTHORIZED`, `404 USER_NOT_FOUND`, `500 INTERNAL_SERVER_E
 
 ## Events and public discovery
 
-Event bodies use `title` (1–200), optional nullable `description`, optional nullable `location` (maximum 255), positive integer `capacity`, offset-aware ISO dates `startsAt` and `endsAt`, and `timeZone` (1–64 characters). The service additionally requires a valid IANA timezone and `endsAt` after `startsAt`. New events are `DRAFT`.
+Event bodies use `title` (1–200), required non-empty `description`, required non-empty `location` (maximum 255), integer `capacity` from 1 through 2147483647 inclusive, offset-aware ISO dates `startsAt` and `endsAt`, and `timeZone` (1–64 characters). Description and location are trimmed; omitted, null, empty, and whitespace-only values are rejected on create. On patch they may be omitted, but an explicitly supplied value must be non-empty. The capacity upper bound matches PostgreSQL's signed 32-bit `integer` storage range. The service additionally requires a valid IANA timezone and `endsAt` after `startsAt`. New events are `DRAFT`.
+
+The existing database columns for description and location remain nullable for backward compatibility with older records. API validation enforces the required-field contract for all new writes, so no schema migration is necessary.
 
 ### `GET /events`
 
-Authentication: none. Returns only `PUBLISHED` events. Query parameters: optional offset-aware `startsAtFrom`, `startsAtTo`, `location` substring, `limit` 1–100 (default 20), and `offset` ≥ 0 (default 0). `startsAtTo` must not precede `startsAtFrom`.
+Authentication: none. Returns only `PUBLISHED` events whose `startsAt` is strictly later than the request time. Query parameters: optional offset-aware `startsAtFrom`, `startsAtTo`, `location` substring, `limit` 1–100 (default 20), and `offset` ≥ 0 (default 0). Date filters are intersected with the upcoming-only condition, so a past `startsAtFrom` cannot include already-started events. `startsAtTo` must not precede `startsAtFrom`.
 
 ```bash
 curl 'http://localhost:3000/api/v1/events?location=Bengaluru&limit=20&offset=0'
@@ -123,7 +125,7 @@ Authentication: optional. A published event is public. A draft, cancelled, or co
 curl http://localhost:3000/api/v1/events/11111111-1111-4111-8111-111111111111
 ```
 
-Response `200`: `{ "data": { "event": <event> } }`. Other statuses: `400 VALIDATION_ERROR`, `404 EVENT_NOT_FOUND`, `500 INTERNAL_SERVER_ERROR`.
+Response `200`: `{ "data": { "event": <event> } }`. A public event includes `confirmedBookingCount` and `remainingCapacity`; both count only `CONFIRMED` bookings, so cancelled bookings do not consume capacity. The response does not include attendee identities or booking rows. Other statuses: `400 VALIDATION_ERROR`, `404 EVENT_NOT_FOUND`, `500 INTERNAL_SERVER_ERROR`.
 
 ### `GET /events/mine`
 
@@ -147,9 +149,37 @@ curl -X POST http://localhost:3000/api/v1/events \
 
 Response `201`: `{ "data": { "event": <event with status DRAFT> } }`. Other statuses: `400 VALIDATION_ERROR`, `400 INVALID_EVENT_DATES`, `400 INVALID_TIMEZONE`, `400 INVALID_CAPACITY`, `400 INVALID_TITLE`, `401 UNAUTHORIZED`, `403 FORBIDDEN`, `500 INTERNAL_SERVER_ERROR`.
 
+### `GET /events/:id/attendees`
+
+Authentication: required. Allowed role: `ORGANIZER`; the current user must own the event. Parameter: UUID `id`. The response contains only active confirmed registrations, ordered by registration time ascending with attendee ID as a deterministic tie-breaker. A rebooked attendee's timestamp is the new confirmed booking's `createdAt`; cancelled booking rows are excluded.
+
+```bash
+curl http://localhost:3000/api/v1/events/11111111-1111-4111-8111-111111111111/attendees \
+  -H 'Authorization: Bearer <organizer-jwt>'
+```
+
+Response `200`:
+
+```json
+{
+  "data": {
+    "attendees": [
+      {
+        "attendeeId": "uuid",
+        "name": "Ada Attendee",
+        "email": "ada.attendee@example.test",
+        "registeredAt": "2026-01-01T00:00:00.000Z"
+      }
+    ]
+  }
+}
+```
+
+An event without active registrations returns an empty `attendees` array. Other statuses: `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 EVENT_NOT_FOUND`, `500 INTERNAL_SERVER_ERROR`.
+
 ### `PATCH /events/:id`
 
-Authentication: required. Allowed role: `ORGANIZER`, and the current user must own the event. Parameter: UUID `id`. Body: one or more event fields except `status` and `organizerId`; an empty body is invalid. Event dates and timezone are revalidated. Capacity cannot be reduced below confirmed bookings.
+Authentication: required. Allowed role: `ORGANIZER`, and the current user must own the event. Parameter: UUID `id`. Body: one or more event fields except `status` and `organizerId`; an empty body is invalid. Event dates and timezone are revalidated. When supplied, `capacity` must be an integer from 1 through 2147483647 inclusive. Capacity cannot be reduced below confirmed bookings.
 
 ```bash
 curl -X PATCH http://localhost:3000/api/v1/events/11111111-1111-4111-8111-111111111111 \

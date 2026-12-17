@@ -4,7 +4,13 @@ import { Prisma } from "../../src/generated/prisma/client.js";
 import { BookingStatus, EventStatus, UserRole } from "../../src/generated/prisma/enums.js";
 import { prisma } from "../../src/config/prisma.js";
 import { registerForEvent, cancelBooking } from "../../src/services/booking.service.js";
-import { cancelEvent, createEvent, updateEvent } from "../../src/services/event.service.js";
+import {
+  cancelEvent,
+  createEvent,
+  updateEvent,
+  getEvent,
+  listEventAttendees,
+} from "../../src/services/event.service.js";
 import { deleteEvent as deleteEventQuery } from "../../src/queries/event.queries.js";
 import type { AuthenticatedUser } from "../../src/types/express.js";
 
@@ -210,33 +216,67 @@ describe("PostgreSQL concurrency invariants", () => {
     expect(event.capacity).toBeGreaterThanOrEqual(confirmed);
   });
 
-  it("does not leave a confirmed booking on a concurrently cancelled event", async () => {
+  it("preserves committed history while rejecting bookings after concurrent event cancellation", async () => {
     const eventId = await makeEvent();
     const attendee = await attendeeUser("cancel-race");
-    await expect(
-      Promise.allSettled([registerForEvent(eventId, attendee), cancelEvent(eventId, organizer)]),
-    ).resolves.toHaveLength(2);
-
-    const [event, confirmed] = await Promise.all([
-      prisma.event.findUniqueOrThrow({ where: { id: eventId } }),
-      prisma.booking.count({ where: { eventId, status: BookingStatus.CONFIRMED } }),
+    const [bookingResult, cancelResult] = await Promise.allSettled([
+      registerForEvent(eventId, attendee),
+      cancelEvent(eventId, organizer),
     ]);
-    expect(event.status === EventStatus.CANCELLED).toBe(true);
-    expect(confirmed).toBe(0);
+    expect(cancelResult.status).toBe("fulfilled");
+    const event = await prisma.event.findUniqueOrThrow({ where: { id: eventId } });
+    expect(event.status).toBe(EventStatus.CANCELLED);
+    const confirmed = await prisma.booking.findMany({
+      where: { eventId, status: BookingStatus.CONFIRMED },
+    });
+    if (bookingResult.status === "fulfilled") {
+      expect(confirmed.map((booking) => booking.id)).toEqual([bookingResult.value.id]);
+    } else {
+      expect(bookingResult.reason).toMatchObject({ code: "EVENT_NOT_BOOKABLE" });
+      expect(confirmed).toHaveLength(0);
+    }
+    const lateAttendee = await attendeeUser("after-cancel");
+    await expect(registerForEvent(eventId, lateAttendee)).rejects.toMatchObject({
+      statusCode: 409,
+      code: "EVENT_NOT_BOOKABLE",
+    });
+    expect(
+      await prisma.booking.count({ where: { eventId, status: BookingStatus.CONFIRMED } }),
+    ).toBe(confirmed.length);
   });
+
+  it.each([true, false])(
+    "enforces cancellation invariants when bookingFirst=%s",
+    async (bookingFirst) => {
+      const eventId = await makeEvent();
+      const attendee = await attendeeUser("ordered-cancel");
+      if (bookingFirst) await registerForEvent(eventId, attendee);
+      await cancelEvent(eventId, organizer);
+      await expect(registerForEvent(eventId, attendee)).rejects.toMatchObject({
+        code: "EVENT_NOT_BOOKABLE",
+      });
+      expect(
+        await prisma.booking.count({ where: { eventId, status: BookingStatus.CONFIRMED } }),
+      ).toBe(bookingFirst ? 1 : 0);
+    },
+  );
 
   it("keeps booking history and uniqueness stable during cancellation and registration", async () => {
     const eventId = await makeEvent();
     const attendee = await attendeeUser("rebooking-race");
     const first = await registerForEvent(eventId, attendee);
 
-    await expect(
-      Promise.allSettled([cancelBooking(first.id, attendee), registerForEvent(eventId, attendee)]),
-    ).resolves.toHaveLength(2);
-
+    const [cancellation, registration] = await Promise.allSettled([
+      cancelBooking(first.id, attendee),
+      registerForEvent(eventId, attendee),
+    ]);
+    expect(cancellation.status).toBe("fulfilled");
+    if (registration.status === "rejected") {
+      expect(registration.reason).toMatchObject({ code: "BOOKING_ALREADY_CONFIRMED" });
+    }
     const bookings = await prisma.booking.findMany({ where: { eventId, attendeeId: attendee.id } });
     expect(bookings.filter((booking) => booking.status === BookingStatus.CONFIRMED)).toHaveLength(
-      1,
+      registration.status === "fulfilled" ? 1 : 0,
     );
     expect(bookings.filter((booking) => booking.status === BookingStatus.CANCELLED)).toHaveLength(
       1,
@@ -249,6 +289,8 @@ describe("service-level PostgreSQL integration", () => {
     const event = await createEvent(
       {
         title: `${marker}-service-event`,
+        description: "Integration event",
+        location: "Test hall",
         capacity: 1,
         startsAt: new Date(Date.now() + 86_400_000),
         endsAt: new Date(Date.now() + 90_000_000),
@@ -258,5 +300,49 @@ describe("service-level PostgreSQL integration", () => {
     );
     createdEventIds.add(event.id);
     expect(event.status).toBe(EventStatus.DRAFT);
+  });
+});
+
+describe("public capacity and organizer roster in PostgreSQL", () => {
+  it("reflects cancellation and the new registration timestamp after rebooking", async () => {
+    const eventId = await makeEvent(2);
+    const attendee = await attendeeUser("roster");
+    await expect(listEventAttendees(eventId, organizer)).resolves.toEqual([]);
+    await expect(getEvent(eventId)).resolves.toMatchObject({
+      confirmedBookingCount: 0,
+      remainingCapacity: 2,
+    });
+    const first = await registerForEvent(eventId, attendee);
+    await expect(getEvent(eventId)).resolves.toMatchObject({
+      confirmedBookingCount: 1,
+      remainingCapacity: 1,
+    });
+    await expect(listEventAttendees(eventId, organizer)).resolves.toEqual([
+      {
+        attendeeId: attendee.id,
+        name: `${marker}-roster`,
+        email: `${marker}-roster@example.test`,
+        registeredAt: first.createdAt,
+      },
+    ]);
+    await cancelBooking(first.id, attendee);
+    await expect(listEventAttendees(eventId, organizer)).resolves.toEqual([]);
+    await expect(getEvent(eventId)).resolves.toMatchObject({
+      confirmedBookingCount: 0,
+      remainingCapacity: 2,
+    });
+    const second = await registerForEvent(eventId, attendee);
+    expect(second.id).not.toBe(first.id);
+    expect(second.createdAt.getTime()).toBeGreaterThan(first.createdAt.getTime());
+    const roster = await listEventAttendees(eventId, organizer);
+    expect(roster).toHaveLength(1);
+    expect(roster[0]?.registeredAt).toEqual(second.createdAt);
+    const foreignOrganizer = await makeUser(UserRole.ORGANIZER, "foreign-roster");
+    await expect(listEventAttendees(eventId, foreignOrganizer)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(listEventAttendees(eventId, attendee)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
   });
 });

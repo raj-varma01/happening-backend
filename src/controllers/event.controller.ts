@@ -6,6 +6,7 @@ import {
   deleteEvent as deleteEventService,
   getEvent as getEventService,
   listOrganizerEvents,
+  listEventAttendees,
   listPublicEvents,
   publishEvent as publishEventService,
   updateEvent as updateEventService,
@@ -108,6 +109,16 @@ export const deleteEvent: RequestHandler = async (request, response, next) => {
     const { id } = eventIdSchema.parse(request.params);
     await deleteEventService(id, authenticatedUser(request));
     response.status(204).send();
+  } catch (error: unknown) {
+    next(error);
+  }
+};
+
+export const listAttendees: RequestHandler = async (request, response, next) => {
+  try {
+    const { id } = eventIdSchema.parse(request.params);
+    const attendees = await listEventAttendees(id, authenticatedUser(request));
+    response.status(200).json({ data: { attendees } });
   } catch (error: unknown) {
     next(error);
   }

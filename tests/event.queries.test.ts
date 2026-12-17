@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   eventUpdateMany: vi.fn(),
   eventDelete: vi.fn(),
   bookingCount: vi.fn(),
+  bookingFindMany: vi.fn(),
   transaction: vi.fn(),
 }));
 
@@ -23,13 +24,19 @@ vi.mock("../src/config/prisma.js", () => ({
       updateMany: mocks.eventUpdateMany,
       delete: mocks.eventDelete,
     },
-    booking: { count: mocks.bookingCount },
+    booking: { count: mocks.bookingCount, findMany: mocks.bookingFindMany },
     $transaction: mocks.transaction,
   },
 }));
 
-const { deleteEvent, findEventsByOrganizer, findPublicEvents, updateEvent } =
-  await import("../src/queries/event.queries.js");
+const {
+  deleteEvent,
+  findEventsByOrganizer,
+  findPublicEvents,
+  updateEvent,
+  findEventDetailsById,
+  findConfirmedAttendees,
+} = await import("../src/queries/event.queries.js");
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -55,7 +62,7 @@ describe("event query filters", () => {
         take: 10,
         where: expect.objectContaining({
           status: EventStatus.PUBLISHED,
-          startsAt: { gte: from, lte: to },
+          startsAt: { gt: expect.any(Date), gte: from, lte: to },
           location: { contains: "Bengaluru", mode: "insensitive" },
         }),
       }),
@@ -165,5 +172,44 @@ describe("event query errors and capacity", () => {
       code: "EVENT_DELETE_CONFLICT",
     });
     expect(mocks.eventDelete).not.toHaveBeenCalled();
+  });
+});
+
+describe("public discovery and safe booking projections", () => {
+  it.each([undefined, new Date("2020-01-01T00:00:00Z"), new Date("2030-01-01T00:00:00Z")])(
+    "always intersects caller date filters with strictly future starts",
+    async (from) => {
+      const now = new Date("2027-01-01T00:00:00Z");
+      mocks.eventFindMany.mockResolvedValue([]);
+      await findPublicEvents({ limit: 20, offset: 0, startsAtFrom: from }, now);
+      expect(mocks.eventFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: "PUBLISHED", startsAt: { gt: now, ...(from ? { gte: from } : {}) } },
+        }),
+      );
+    },
+  );
+  it("counts only confirmed bookings without selecting public attendee identities", async () => {
+    mocks.eventFindUnique.mockResolvedValue(null);
+    await findEventDetailsById("event");
+    const call = mocks.eventFindUnique.mock.calls[0]?.[0];
+    expect(call.select._count).toEqual({
+      select: { bookings: { where: { status: "CONFIRMED" } } },
+    });
+    expect(call.select).not.toHaveProperty("bookings");
+    expect(call.select).not.toHaveProperty("attendee");
+  });
+  it("excludes cancelled registrations and orders current registrations deterministically", async () => {
+    mocks.bookingFindMany.mockResolvedValue([]);
+    await expect(findConfirmedAttendees("event")).resolves.toEqual([]);
+    expect(mocks.bookingFindMany).toHaveBeenCalledWith({
+      where: { eventId: "event", status: "CONFIRMED" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: {
+        attendeeId: true,
+        createdAt: true,
+        attendee: { select: { name: true, email: true } },
+      },
+    });
   });
 });

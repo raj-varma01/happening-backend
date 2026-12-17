@@ -110,15 +110,18 @@ export const findEventsByOrganizer = async (organizerId: string): Promise<EventR
   });
 };
 
-export const findPublicEvents = async (filters: PublicEventFilters): Promise<EventRecord[]> => {
-  const startsAt: Prisma.DateTimeFilter = {};
+export const findPublicEvents = async (
+  filters: PublicEventFilters,
+  now = new Date(),
+): Promise<EventRecord[]> => {
+  const startsAt: Prisma.DateTimeFilter = { gt: now };
   if (filters.startsAtFrom !== undefined) startsAt.gte = filters.startsAtFrom;
   if (filters.startsAtTo !== undefined) startsAt.lte = filters.startsAtTo;
 
   return prisma.event.findMany({
     where: {
       status: EventStatus.PUBLISHED,
-      ...(Object.keys(startsAt).length > 0 ? { startsAt } : {}),
+      startsAt,
       ...(filters.location !== undefined
         ? { location: { contains: filters.location, mode: "insensitive" } }
         : {}),
@@ -188,3 +191,32 @@ export const deleteEvent = async (id: string): Promise<void> => {
     return mapPrismaError(error, "delete");
   }
 };
+
+const eventDetailsSelect = {
+  ...eventSelect,
+  _count: { select: { bookings: { where: { status: BookingStatus.CONFIRMED } } } },
+} satisfies Prisma.EventSelect;
+
+export type EventDetailsRecord = Prisma.EventGetPayload<{ select: typeof eventDetailsSelect }>;
+
+export const findEventDetailsById = async (id: string): Promise<EventDetailsRecord | null> =>
+  prisma.event.findUnique({ where: { id }, select: eventDetailsSelect });
+
+const attendeeRegistrationSelect = {
+  attendeeId: true,
+  createdAt: true,
+  attendee: { select: { name: true, email: true } },
+} satisfies Prisma.BookingSelect;
+
+export type AttendeeRegistrationRecord = Prisma.BookingGetPayload<{
+  select: typeof attendeeRegistrationSelect;
+}>;
+
+export const findConfirmedAttendees = async (
+  eventId: string,
+): Promise<AttendeeRegistrationRecord[]> =>
+  prisma.booking.findMany({
+    where: { eventId, status: BookingStatus.CONFIRMED },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: attendeeRegistrationSelect,
+  });

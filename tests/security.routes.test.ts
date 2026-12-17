@@ -75,27 +75,33 @@ describe("security middleware", () => {
   });
 
   it("returns a consistent 429 response for registration and login limits", async () => {
-    const registrationResponses = await Promise.all(
-      Array.from({ length: 6 }, (_, index) =>
-        request(app)
+    const registrationResponses = [];
+    for (let index = 0; index < 6; index += 1) {
+      registrationResponses.push(
+        await request(app)
           .post("/api/v1/auth/register")
           .send({
             name: `User ${index}`,
-            email: `user-${index}@example.com`,
+            email: `user-${index}@example.test`,
             password: "correct-password",
             role: UserRole.ATTENDEE,
           }),
-      ),
+      );
+    }
+    const loginResponses = [];
+    for (let index = 0; index < 11; index += 1) {
+      loginResponses.push(
+        await request(app)
+          .post("/api/v1/auth/login")
+          .send({ email: "security@example.com", password: "correct-password" }),
+      );
+    }
+    expect(registrationResponses.slice(0, 5).map((response) => response.status)).toEqual([
+      201, 201, 201, 201, 201,
+    ]);
+    expect(loginResponses.slice(0, 10).map((response) => response.status)).toEqual(
+      Array<number>(10).fill(401),
     );
-    const loginResponses = await Promise.all(
-      Array.from({ length: 11 }, () =>
-        request(app).post("/api/v1/auth/login").send({
-          email: "security@example.com",
-          password: "correct-password",
-        }),
-      ),
-    );
-
     expect(registrationResponses.at(-1)?.status).toBe(429);
     expect(registrationResponses.at(-1)?.body).toEqual({
       error: { code: "RATE_LIMIT_EXCEEDED", message: "Too many authentication requests" },

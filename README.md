@@ -9,6 +9,8 @@ Public registration accepts either role. That is an intentional product decision
 
 The complete endpoint reference is in [docs/API.md](./docs/API.md).
 
+Public event discovery returns only published events that have not started. Public event details expose `confirmedBookingCount` and `remainingCapacity`, calculated from active confirmed bookings only. Organizers can retrieve a safe, deterministic attendee roster from `GET /api/v1/events/:id/attendees` for events they own.
+
 ## Technology and architecture
 
 - Node.js 22+ and TypeScript 5.9 in strict mode
@@ -155,6 +157,8 @@ All persisted instants use PostgreSQL `TIMESTAMPTZ(3)` and are handled as UTC in
 
 The migration creates the partial unique index `bookings_one_active_per_attendee_event` on `(eventId, attendeeId)` where `status = 'CONFIRMED'`. Booking creation uses a serializable transaction and updates the event row first to lock it before checking status and capacity. Serialization conflicts are retried; uniqueness and capacity conflicts become safe application errors. Event updates use serializable transactions and verify capacity cannot fall below confirmed bookings. Cancellation changes a booking to `CANCELLED` and preserves history. Cancelling an event does not delete or rewrite bookings.
 
+The database keeps `Event.description` and `Event.location` nullable for backward compatibility with existing rows. The API contract makes both fields required, trimmed, and non-empty for creation; partial updates reject explicit null or empty values. This is an API validation correction and does not require a migration.
+
 ## Mandatory AI-driven development workflow
 
 Codex was used as an implementation assistant under the repository’s [AGENTS.md](./AGENTS.md) engineering contract. `AGENTS.md` defines the architecture, security requirements, validation rules, database invariants, testing expectations, and handoff standards that apply to every change. Reusable skills provide focused procedures; the `$create-api-endpoint` skill standardizes endpoint work around inspection, Zod validation, route authentication/authorization, service-layer rules, query-layer persistence, focused tests, verification, and final diff review.
@@ -167,8 +171,8 @@ Concrete endpoint example: for an event-booking change, Codex first inspected th
 
 ## Known limitations and outstanding verification
 
-- Some Supertest execution is affected by the managed sandbox environment; those sandbox-related failures are not represented as successful API verification.
-- PostgreSQL integration tests are implemented in `tests/integration/` but have not yet been executed against a dedicated test database.
+- The complete Supertest suite passed in the managed environment with the required localhost socket permission.
+- PostgreSQL integration tests passed against the explicitly authorized disposable database; sanitized results are recorded in the Postman verification report.
 - Husky activation is blocked in the managed environment by read-only Git configuration. Activation instructions are provided for a writable Git environment.
 - The GitHub Actions workflow is configured for install, Prisma generation, lint, formatting, type checking, mocked tests, and build, but workflow execution has not yet been verified.
 - GHSA-7589-6fvf-x4pw remains unresolved on the installed Prisma runtime path (`@prisma/client@7.10.1`, used with the direct `@prisma/adapter-neon@7.10.1` dependency). A forced breaking Prisma downgrade was avoided because it would introduce an unreviewed compatibility and security regression against the implemented Prisma/Neon adapter setup. A fresh `npm audit` lookup could not be completed in the managed environment because registry DNS was unavailable.

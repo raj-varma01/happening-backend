@@ -2,10 +2,13 @@ import { z } from "zod";
 import { EventStatus, UserRole } from "../generated/prisma/enums.js";
 import { AppError } from "../errors/AppError.js";
 import type { AuthenticatedUser } from "../types/express.js";
+import { createEventSchema, MAX_EVENT_CAPACITY } from "../validators/event.validator.js";
 import {
   createEvent as createEventQuery,
   deleteEvent as deleteEventQuery,
   findEventById,
+  findEventDetailsById,
+  findConfirmedAttendees,
   findEventsByOrganizer,
   findPublicEvents,
   type EventRecord,
@@ -15,8 +18,8 @@ import {
 
 export type CreateEventInput = {
   title: string;
-  description?: string | null;
-  location?: string | null;
+  description: string;
+  location: string;
   capacity: number;
   startsAt: Date | string;
   endsAt: Date | string;
@@ -61,8 +64,12 @@ const validateDatesAndCapacity = (
   endsAt: Date,
   timeZone: string,
 ): void => {
-  if (!Number.isInteger(capacity) || capacity <= 0) {
-    throw new AppError(400, "Capacity must be greater than zero", "INVALID_CAPACITY");
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > MAX_EVENT_CAPACITY) {
+    throw new AppError(
+      400,
+      `Capacity must be between 1 and ${MAX_EVENT_CAPACITY}`,
+      "INVALID_CAPACITY",
+    );
   }
   if (endsAt.getTime() <= startsAt.getTime()) {
     throw new AppError(400, "endsAt must be later than startsAt", "INVALID_EVENT_DATES");
@@ -105,8 +112,8 @@ export const createEvent = async (
 
   return createEventQuery({
     title: validateTitle(input.title),
-    description: input.description ?? null,
-    location: input.location ?? null,
+    description: createEventSchema.shape.description.parse(input.description),
+    location: createEventSchema.shape.location.parse(input.location),
     capacity: input.capacity,
     startsAt,
     endsAt,
@@ -115,9 +122,20 @@ export const createEvent = async (
   });
 };
 
-export const getEvent = async (id: string, user?: AuthenticatedUser): Promise<EventRecord> => {
-  const event = await findEventById(validEventId(id));
-  if (event === null) throw new AppError(404, "Event not found", "EVENT_NOT_FOUND");
+export type EventDetails = EventRecord & {
+  confirmedBookingCount: number;
+  remainingCapacity: number;
+};
+
+export const getEvent = async (id: string, user?: AuthenticatedUser): Promise<EventDetails> => {
+  const record = await findEventDetailsById(validEventId(id));
+  if (record === null) throw new AppError(404, "Event not found", "EVENT_NOT_FOUND");
+  const { _count, ...fields } = record;
+  const event = {
+    ...fields,
+    confirmedBookingCount: _count.bookings,
+    remainingCapacity: Math.max(fields.capacity - _count.bookings, 0),
+  };
   if (event.status === EventStatus.PUBLISHED) return event;
   if (user?.role === UserRole.ORGANIZER && user.id === event.organizerId) return event;
   throw new AppError(404, "Event not found", "EVENT_NOT_FOUND");
@@ -148,8 +166,12 @@ export const updateEvent = async (
 
   return updateEventQuery(validEventId(id), {
     ...(input.title === undefined ? {} : { title: validateTitle(input.title) }),
-    ...(input.description === undefined ? {} : { description: input.description }),
-    ...(input.location === undefined ? {} : { location: input.location }),
+    ...(input.description === undefined
+      ? {}
+      : { description: createEventSchema.shape.description.parse(input.description) }),
+    ...(input.location === undefined
+      ? {}
+      : { location: createEventSchema.shape.location.parse(input.location) }),
     capacity,
     startsAt,
     endsAt,
@@ -175,4 +197,25 @@ export const cancelEvent = async (id: string, user: AuthenticatedUser): Promise<
 export const deleteEvent = async (id: string, user: AuthenticatedUser): Promise<void> => {
   await getOwnedEvent(id, user);
   await deleteEventQuery(validEventId(id));
+};
+
+export type EventAttendee = {
+  attendeeId: string;
+  name: string;
+  email: string;
+  registeredAt: Date;
+};
+
+export const listEventAttendees = async (
+  id: string,
+  user: AuthenticatedUser,
+): Promise<EventAttendee[]> => {
+  const event = await getOwnedEvent(id, user);
+  const registrations = await findConfirmedAttendees(event.id);
+  return registrations.map(({ attendeeId, createdAt, attendee }) => ({
+    attendeeId,
+    name: attendee.name,
+    email: attendee.email,
+    registeredAt: createdAt,
+  }));
 };
